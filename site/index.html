@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homelab</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    header { padding: 2rem 1.5rem 1rem; max-width: 72rem; margin: 0 auto;
+             display: flex; justify-content: space-between; align-items: end; gap: 1rem; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 1.6rem; letter-spacing: -.01em; }
+    h1 span { color: var(--accent); }
+    .sub { color: var(--muted); margin: .2rem 0 0; }
+    #clock { font-family: var(--mono); color: var(--muted); }
+    main { max-width: 72rem; margin: 0 auto; padding: 0 1.5rem 3rem;
+           display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+    section.wide { grid-column: 1 / -1; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li + li { border-top: 1px solid var(--line); }
+    a.row, div.row { display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+                     padding: .55rem 0; color: inherit; text-decoration: none; }
+    a.row:hover .name { color: var(--accent); }
+    .name { font-weight: 600; }
+    .meta { color: var(--muted); font-family: var(--mono); font-size: .85rem; }
+    .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .5rem; background: var(--off); }
+    .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); }
+    code, pre { font-family: var(--mono); font-size: .85rem; }
+    pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .7rem .8rem; margin: .4rem 0 .9rem; overflow-x: auto; }
+    .label { font-size: .85rem; color: var(--muted); }
+    footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 2rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>🏠 Home<span>lab</span></h1>
+      <p class="sub">Home lab dashboard · private to the tailnet</p>
+    </div>
+    <div id="clock">--:--:--</div>
+  </header>
+
+  <main>
+    <!-- Live status: fills in from /api/status once the Python backend exists -->
+    <section class="wide">
+      <h2>Status</h2>
+      <ul id="status">
+        <li><div class="row"><span><span class="dot ok"></span><span class="name">Web (Caddy)</span></span><span class="meta">you're looking at it</span></div></li>
+        <li><div class="row"><span><span class="dot" id="api-dot"></span><span class="name">API backend</span></span><span class="meta" id="api-meta">checking…</span></div></li>
+        <li><div class="row"><span><span class="dot" id="disk-dot"></span><span class="name">Disk</span></span><span class="meta" id="disk-meta">checking…</span></div></li>
+        <li><div class="row"><span><span class="dot" id="ctr-dot"></span><span class="name">Containers</span></span><span class="meta" id="ctr-meta">checking…</span></div></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Tailnet devices</h2>
+      <ul>
+        <li><div class="row"><span class="name">homelab</span><span class="meta">100.64.0.1 · linux</span></div></li>
+        <li><div class="row"><span class="name">laptop</span><span class="meta">100.64.0.2 · windows</span></div></li>
+        <li><div class="row"><span class="name">phone</span><span class="meta">100.64.0.3 · android</span></div></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Services</h2>
+      <ul>
+        <li><a class="row" href="/"><span class="name">This dashboard</span><span class="meta">caddy · :443</span></a></li>
+                <li><div class="row"><span class="name">Agent API</span><span class="meta">planned · /api</span></div></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Consoles &amp; repos</h2>
+      <ul>
+        <li><a class="row" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener"><span class="name">Tailscale admin</span><span class="meta">machines</span></a></li>
+        <li><a class="row" href="https://github.com/AtticusArquette/tailnet-homelab" target="_blank" rel="noopener"><span class="name">tailnet-homelab</span><span class="meta">github</span></a></li>
+      </ul>
+    </section>
+
+    <section class="wide">
+      <h2>Cheat sheet</h2>
+      <div class="label">Bring the stack up / recreate after .env changes</div>
+      <pre>cd ~/tailnet-homelab && docker compose up -d --force-recreate</pre>
+      <div class="label">Health check</div>
+      <pre>docker compose ps && docker compose exec tailscale tailscale status</pre>
+      <div class="label">Logs, errors only</div>
+      <pre>docker compose logs --since 10m | grep -iE "error|fail|denied"</pre>
+      <div class="label">Reload Caddy config without downtime</div>
+      <pre>docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile</pre>
+    </section>
+  </main>
+
+  <footer>Served by Caddy · Docker on WSL2 · Ubuntu 26.04 · WireGuard mesh via Tailscale</footer>
+
+  <script>
+    // Live clock
+    const clock = document.getElementById('clock');
+    const tick = () => clock.textContent = new Date().toLocaleTimeString('en-GB');
+    tick(); setInterval(tick, 1000);
+
+    // API status: will go green once /api/status exists
+    const dot = document.getElementById('api-dot');
+    const meta = document.getElementById('api-meta');
+    fetch('/api/status', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(d => { dot.className = 'dot ok'; meta.textContent = d.message || 'online'; })
+      .catch(() => { dot.className = 'dot warn'; meta.textContent = 'not deployed yet'; });
+    // Disk usage: from /api/disk
+    fetch('/api/disk', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(d => {
+        document.getElementById('disk-dot').className = 'dot ' + (d.used_percent < 80 ? 'ok' : 'warn');
+        document.getElementById('disk-meta').textContent =
+          `${d.used_gb} of ${d.total_gb} GB used (${d.used_percent}%)`;
+      })
+      .catch(() => {
+        document.getElementById('disk-dot').className = 'dot warn';
+        document.getElementById('disk-meta').textContent = 'unavailable';
+      });
+    // Container health: public summary from /api/health/containers
+    fetch('/api/health/containers', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(h => {
+        document.getElementById('ctr-dot').className = 'dot ' + (h.ok ? 'ok' : 'warn');
+        document.getElementById('ctr-meta').textContent = `${h.running} of ${h.total} running`;
+      })
+      .catch(() => {
+        document.getElementById('ctr-dot').className = 'dot warn';
+        document.getElementById('ctr-meta').textContent = 'unavailable';
+      });
+  </script>
+</body>
+</html>

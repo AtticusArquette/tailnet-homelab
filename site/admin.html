@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homelab · Admin</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    main { max-width:48rem; margin:0 auto; padding:2rem 1.5rem; }
+    a { color:var(--accent); }
+    h1 { margin:0 0 .2rem; font-size:1.6rem; }
+    .sub { color:var(--muted); margin:0 0 1rem; }
+    .toolbar { display:flex; align-items:center; gap:1rem; margin-bottom:1.2rem; color:var(--muted); font-size:.85rem; }
+    button { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line);
+             border-radius:6px; padding:.3rem .8rem; cursor:pointer; }
+    button:hover { border-color:var(--accent); }
+    section { margin-bottom:1rem; }
+    dl { display:grid; grid-template-columns:max-content 1fr; gap:.4rem 1.2rem; margin:0; }
+    dt { color:var(--muted); }
+    dd { margin:0; font-family:var(--mono); font-size:.9rem; }
+    .denied { border-color:var(--bad); color:var(--bad); }
+    .bar { height:.5rem; background:var(--line); border-radius:99px; overflow:hidden; margin-top:.6rem; }
+    .bar > div { height:100%; background:var(--ok); transition:width .4s; }
+    pre { margin:0; max-height:24rem; overflow:auto; font-family:var(--mono); font-size:.8rem; white-space:pre-wrap; word-break:break-all; }
+    button.link { border:0; background:none; padding:0; color:var(--accent); font:inherit; cursor:pointer; text-decoration:underline; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="/">← Dashboard</a></p>
+    <h1 id="greeting">Admin</h1>
+    <p class="sub" id="who">Checking who you are…</p>
+
+    <div class="toolbar">
+      <button id="refresh">↻ Refresh</button>
+      <span id="updated">Loading…</span>
+    </div>
+
+    <div id="overview"></div>
+    <div id="peers"></div>
+    <div id="containers"></div>
+    <div id="logs"></div>
+  </main>
+
+  <script>
+    const REFRESH_SECONDS = 15;
+    const $ = id => document.getElementById(id);
+
+    // Fetch JSON; turn HTTP errors into exceptions
+    async function getJSON(url) {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (r.status === 403) throw new Error('denied');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }
+
+    async function loadOverview() {
+      const d = await getJSON('/api/admin/overview');
+      $('greeting').textContent = `Hello, ${d.hello} 👋`;
+      $('who').textContent = `Signed in via Tailscale from ${d.device}`;
+      $('overview').innerHTML = `
+        <section>
+          <h2>Service</h2>
+          <dl>
+            <dt>Status</dt><dd>${d.status.message}</dd>
+            <dt>API host</dt><dd>${d.status.hostname}</dd>
+            <dt>Python</dt><dd>${d.status.python}</dd>
+            <dt>Server time</dt><dd>${d.status.time_utc}</dd>
+          </dl>
+        </section>
+        <section>
+          <h2>Disk (WSL)</h2>
+          <dl>
+            <dt>Used</dt><dd>${d.disk.used_gb} GB of ${d.disk.total_gb} GB</dd>
+            <dt>Free</dt><dd>${d.disk.free_gb} GB</dd>
+          </dl>
+          <div class="bar"><div style="width:${d.disk.used_percent}%"></div></div>
+        </section>`;
+    }
+
+    async function loadPeers() {
+      const peers = await getJSON('/api/admin/peers');
+      const rows = peers.map(p => `
+        <dt>${p.online ? '🟢' : '⚪'} ${p.name}</dt>
+        <dd>${p.ip} · ${p.os}${p.online ? '' : ' · last seen ' + (p.last_seen || '?').slice(0, 16).replace('T', ' ')}</dd>`).join('');
+      $('peers').innerHTML = `<section><h2>Tailnet peers (${peers.length})</h2><dl>${rows}</dl></section>`;
+    }
+
+    async function loadContainers() {
+      const list = await getJSON('/api/admin/containers');
+      const rows = list.map(c => `
+        <dt>${c.state === 'running' ? '🟢' : '🔴'} <button class="link" data-logs="${c.name}">${c.name}</button></dt>
+        <dd>${c.status} · ${c.image} · <b>${c.project || "other"}</b></dd>`).join('');
+      $('containers').innerHTML = `<section><h2>Containers (${list.length})</h2><dl>${rows}</dl></section>`;
+    }
+
+    // Load all three panels at once
+    async function refresh() {
+      try {
+        await Promise.all([loadOverview(), loadPeers(), loadContainers()]);
+        $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-GB') +
+                                   ` · every ${REFRESH_SECONDS}s`;
+      } catch (err) {
+        if (err.message === 'denied') {
+          stop();
+          $('who').textContent = '';
+          $('overview').innerHTML = '<section class="denied"><h2>Access denied</h2>This area is for homelab admins only.</section>';
+          $('peers').innerHTML = $('containers').innerHTML = '';
+          $('updated').textContent = '';
+          return;
+        }
+        $('updated').textContent = `Update failed (${err.message}) · retrying`;
+      }
+    }
+
+    // Timer: start, stop, and pause when the tab isn't visible
+    let timer = null;
+    function start() { if (!timer) timer = setInterval(refresh, REFRESH_SECONDS * 1000); }
+    function stop()  { clearInterval(timer); timer = null; }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { stop(); }
+      else { refresh(); start(); }
+    });
+
+    $('refresh').addEventListener('click', refresh);
+
+    refresh();
+    start();
+    // Container logs: click a container name to load its last 100 lines
+    async function loadLogs(name) {
+      $('logs').innerHTML = '<section><h2 id="logtitle"></h2><pre id="logtext">Loading…</pre></section>';
+      $('logtitle').textContent = `Logs · ${name}`;
+      try {
+        const d = await getJSON(`/api/admin/containers/${encodeURIComponent(name)}/logs?tail=100`);
+        $('logtext').textContent = d.logs || '(no output)';
+      } catch (err) {
+        $('logtext').textContent = `Couldn't load logs (${err.message})`;
+      }
+    }
+
+    $('containers').addEventListener('click', e => {
+      const btn = e.target.closest('[data-logs]');
+      if (btn) loadLogs(btn.dataset.logs);
+    });
+  </script>
+</body>
+</html>

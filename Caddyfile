@@ -1,0 +1,33 @@
+{$SITE_ADDRESS} {
+	tls {
+		get_certificate tailscale
+	}
+
+	encode gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy {
+			dynamic a {
+				name api
+				port 8000
+				refresh 2s
+			}
+			lb_policy round_robin
+			lb_try_duration 10s
+			lb_try_interval 250ms
+			fail_duration 30s
+		}
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}

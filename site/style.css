@@ -1,0 +1,15 @@
+/* Shared styles for the homelab pages. Page-specific rules stay in each page's <style>. */
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --text: #1d1f1c; --muted: #6b6f68;
+  --line: #e3e1da; --accent: #7a5c2e; --ok: #2f7d4f; --warn: #b7791f; --bad: #b4433a; --off: #9aa09a;
+  --radius: 10px; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151713; --panel: #1d201b; --text: #e8e6df; --muted: #9a9d94;
+          --line: #2c3029; --accent: #c9a36b; --ok: #5fbf85; --warn: #e0b052; --bad: #e07a70; --off: #5e635b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+       font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.2rem; }
+h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 .8rem; }

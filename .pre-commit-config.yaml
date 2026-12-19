@@ -1,0 +1,33 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check api/
+        language: system
+        pass_filenames: false
+        files: ^api/.*\.py$
+
+      - id: ruff-format
+        name: ruff format --check
+        entry: ruff format --check api/
+        language: system
+        pass_filenames: false
+        files: ^api/.*\.py$
+
+      - id: compose-config
+        name: docker compose config
+        entry: docker compose config --quiet
+        language: system
+        pass_filenames: false
+        files: ^compose\.yaml$
+
+      - id: caddyfile
+        name: caddyfile parses
+        entry: >-
+          bash -c 'docker run --rm -e SITE_ADDRESS=homelab.example.ts.net
+          -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2
+          caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null'
+        language: system
+        pass_filenames: false
+        files: ^Caddyfile$
